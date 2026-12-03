@@ -1632,6 +1632,8 @@ sehingga otomatis tertuang oleh `validated()` dan tidak bisa di-overwrite.
 | `sort_order` | string | `asc`/`desc`, default `desc` (opsional) |
 | `per_page` | integer | Aktifkan pagination. Kosongkan untuk menampilkan semua data |
 
+> **Response:** setiap objek EMS menyertakan field top-level `unit` berisi nama unit (`unit_name`) dari relasi `tag_number`. Objek `tag_number` tidak menyertakan nested `unit`.
+
 ---
 
 ### GMS

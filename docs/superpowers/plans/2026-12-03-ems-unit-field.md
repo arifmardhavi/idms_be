@@ -1,6 +1,6 @@
 # EMS Unit Field Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Menambahkan field top-level `unit` (nama unit) pada setiap objek EMS di response API, diambil dari relasi `tag_number.unit`.
 
@@ -30,7 +30,7 @@
 - Consumes: relasi `Ems::tag_number()` dan `Tag_number::unit()` yang sudah ada.
 - Produces: seri JSON EMS dengan `data.unit` (string) dan `data.tag_number` tanpa key `unit`.
 
-- [ ] **Step 1: Buat file test yang masih gagal**
+- [x] **Step 1: Buat file test yang masih gagal**
 
 Buat `tests/Feature/EmsUnitAttributeTest.php` dengan isi lengkap:
 
@@ -208,12 +208,12 @@ class EmsUnitAttributeTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Jalankan test untuk memastikan gagal**
+- [x] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `php artisan test --filter=EmsUnitAttributeTest`
 Expected: FAIL — `data.unit` tidak ada / `assertJsonPath` gagal pada test endpoint; test N+1 kemungkinan gagal karena unit di-query per baris.
 
-- [ ] **Step 3: Tambah appended attribute dan accessor di model `Ems`**
+- [x] **Step 3: Tambah appended attribute dan accessor di model `Ems`**
 
 Pada `app/Models/Ems.php`, ubah blok:
 
@@ -246,7 +246,7 @@ menjadi:
     }
 ```
 
-- [ ] **Step 4: Eager-load `tag_number.unit` di `index()` dan sembunyikan nested unit**
+- [x] **Step 4: Eager-load `tag_number.unit` di `index()` dan sembunyikan nested unit**
 
 Pada `app/Http/Controllers/EmsController.php`, ubah baris:
 
@@ -288,7 +288,7 @@ menjadi:
         }
 ```
 
-- [ ] **Step 5: Eager-load dan sembunyikan nested unit di `store()`**
+- [x] **Step 5: Eager-load dan sembunyikan nested unit di `store()`**
 
 Pada `app/Http/Controllers/EmsController.php`, ubah blok:
 
@@ -318,7 +318,7 @@ menjadi:
             ], 201);
 ```
 
-- [ ] **Step 6: Eager-load dan sembunyikan nested unit di `show()`**
+- [x] **Step 6: Eager-load dan sembunyikan nested unit di `show()`**
 
 Pada `app/Http/Controllers/EmsController.php`, ubah:
 
@@ -343,7 +343,7 @@ Lalu sebelum `return response()->json([` pada method `show()`, tambahkan:
 
 ```
 
-- [ ] **Step 7: Eager-load dan sembunyikan nested unit di `update()`**
+- [x] **Step 7: Eager-load dan sembunyikan nested unit di `update()`**
 
 Pada `app/Http/Controllers/EmsController.php`, ubah blok:
 
@@ -371,7 +371,7 @@ menjadi:
             ], 200);
 ```
 
-- [ ] **Step 8: Eager-load dan sembunyikan nested unit di `showByTagNumber()`**
+- [x] **Step 8: Eager-load dan sembunyikan nested unit di `showByTagNumber()`**
 
 Pada `app/Http/Controllers/EmsController.php`, ubah blok:
 
@@ -397,12 +397,12 @@ menjadi:
         return response()->json([
 ```
 
-- [ ] **Step 9: Jalankan test sampai lulus**
+- [x] **Step 9: Jalankan test sampai lulus**
 
 Run: `php artisan test --filter=EmsUnitAttributeTest`
 Expected: PASS (6 tests).
 
-- [ ] **Step 10: Update dokumentasi API reference**
+- [x] **Step 10: Update dokumentasi API reference**
 
 Pada `docs/idms-documentation/15-api-reference.md`, setelah tabel **Query Parameters pada `GET /api/ems`** dan sebelum garis `---`, tambahkan:
 
@@ -410,7 +410,7 @@ Pada `docs/idms-documentation/15-api-reference.md`, setelah tabel **Query Parame
 > **Response:** setiap objek EMS menyertakan field top-level `unit` berisi nama unit (`unit_name`) dari relasi `tag_number`. Objek `tag_number` tidak menyertakan nested `unit`.
 ```
 
-- [ ] **Step 11: Commit**
+- [x] **Step 11: Commit**
 
 ```bash
 git add app/Models/Ems.php app/Http/Controllers/EmsController.php tests/Feature/EmsUnitAttributeTest.php docs/idms-documentation/15-api-reference.md
@@ -427,21 +427,21 @@ git commit -m "feat(ems): add top-level unit field from tag number"
 - Consumes: seluruh perubahan Task 1.
 - Produces: bukti test suite lulus dan response sesuai.
 
-- [ ] **Step 1: Jalankan seluruh test suite**
+- [x] **Step 1: Jalankan seluruh test suite**
 
 Run: `php artisan test`
 Expected: PASS (seluruh test, termasuk 6 test `EmsUnitAttributeTest`).
 
-- [ ] **Step 2: Cek bentuk response secara langsung**
+- [x] **Step 2: Cek bentuk response secara langsung**
 
 Run: `php artisan test --filter=EmsUnitAttributeTest --testdox`
 Expected: semua nama test lulus; tidak ada kegagalan terkait `unit` atau nested `unit`.
 
-- [ ] **Step 3: Pastikan tidak ada perubahan tak terduga**
+- [x] **Step 3: Pastikan tidak ada perubahan tak terduga**
 
 Run: `git status --short`
 Expected: hanya file yang sengaja diubah pada Task 1 yang muncul (atau working tree bersih setelah commit).
 
-- [ ] **Step 4: Tandai rencana selesai**
+- [x] **Step 4: Tandai rencana selesai**
 
 Centang seluruh checkbox pada file rencana ini setelah semua verifikasi lolos.

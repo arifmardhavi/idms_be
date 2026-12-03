@@ -17,6 +17,13 @@ class Ems extends BaseModel
         'ems_file',
     ];
 
+    protected $appends = ['unit'];
+
+    public function getUnitAttribute()
+    {
+        return $this->tag_number?->unit?->unit_name;
+    }
+
     protected static function boot()
     {
         parent::boot();

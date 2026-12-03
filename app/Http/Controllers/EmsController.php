@@ -21,7 +21,7 @@ class EmsController extends Controller
         $sortBy = $request->get('sort_by', 'created_at');
         $sortOrder = $request->get('sort_order', 'desc');
 
-        $query = Ems::with(['tag_number'])
+        $query = Ems::with(['tag_number.unit'])
             ->orderBy($sortBy, $sortOrder);
 
         // GLOBAL SEARCH
@@ -53,8 +53,14 @@ class EmsController extends Controller
 
         if ($perPage) {
             $ems = $query->paginate($perPage);
+            $ems->getCollection()->each(function ($item) {
+                $item->tag_number?->makeHidden('unit');
+            });
         } else {
             $ems = $query->get();
+            $ems->each(function ($item) {
+                $item->tag_number?->makeHidden('unit');
+            });
         }
 
         return response()->json([
@@ -94,11 +100,13 @@ class EmsController extends Controller
 
             $ems = Ems::create($validatedData);
             $ems->refresh();
+            $ems->load('tag_number.unit');
+            $ems->tag_number?->makeHidden('unit');
 
             return response()->json([
                 'success' => true,
                 'message' => 'EMS created successfully.',
-                'data' => $ems->load('tag_number'),
+                'data' => $ems,
             ], 201);
         } catch (\Exception $e) {
             return response()->json([
@@ -114,7 +122,7 @@ class EmsController extends Controller
      */
     public function show(string $id)
     {
-        $ems = Ems::with(['tag_number'])->find($id);
+        $ems = Ems::with(['tag_number.unit'])->find($id);
 
         if (!$ems) {
             return response()->json([
@@ -122,6 +130,8 @@ class EmsController extends Controller
                 'message' => 'EMS not found.',
             ], 404);
         }
+
+        $ems->tag_number?->makeHidden('unit');
 
         return response()->json([
             'success' => true,
@@ -172,11 +182,13 @@ class EmsController extends Controller
             }
 
             $ems->update($validatedData);
+            $ems->load('tag_number.unit');
+            $ems->tag_number?->makeHidden('unit');
 
             return response()->json([
                 'success' => true,
                 'message' => 'EMS updated successfully.',
-                'data' => $ems->load('tag_number'),
+                'data' => $ems,
             ], 200);
         } catch (\Exception $e) {
             return response()->json([
@@ -220,9 +232,13 @@ class EmsController extends Controller
 
     public function showByTagNumber(string $tag_number_id)
     {
-        $ems = Ems::with(['tag_number'])
+        $ems = Ems::with(['tag_number.unit'])
             ->where('tag_number_id', $tag_number_id)
             ->get();
+
+        $ems->each(function ($item) {
+            $item->tag_number?->makeHidden('unit');
+        });
 
         return response()->json([
             'success' => true,
