@@ -12,11 +12,18 @@ class EnsureFileAccess
      * Link file dibuka langsung oleh browser, jadi token bisa datang dari
      * header Authorization (fetch) maupun cookie (navigasi biasa). Keduanya
      * dicoba terpisah: header yang kedaluwarsa tidak boleh menghalangi cookie
-     * yang masih valid. Semua kegagalan sengaja jadi 404 agar eksistensi file
-     * tidak bisa diketahui pihak yang tidak berhak.
+     * yang masih valid. Parameter permission boleh berisi beberapa permission
+     * dipisah "|" dan user cukup memiliki salah satunya (OR).
+     *
+     * Semua kegagalan sengaja jadi 404 agar eksistensi file tidak bisa
+     * diketahui pihak yang tidak berhak.
      */
-    public function handle(Request $request, Closure $next, ?string $permission = null)
+    public function handle(Request $request, Closure $next, ?string $permissions = null)
     {
+        $required = $permissions === null || $permissions === ''
+            ? []
+            : array_values(array_filter(explode('|', $permissions), fn ($permission) => $permission !== ''));
+
         $tokens = array_filter(
             [$request->bearerToken(), $request->cookie(config('file_access.cookie'))],
             fn ($token) => is_string($token) && $token !== ''
@@ -33,7 +40,7 @@ class EnsureFileAccess
                 continue;
             }
 
-            if ($permission !== null && !$this->hasPermission($user, $permission)) {
+            if ($required !== [] && !$this->hasAnyPermission($user, $required)) {
                 continue;
             }
 
@@ -43,15 +50,15 @@ class EnsureFileAccess
         abort(404);
     }
 
-    private function hasPermission($user, string $permission): bool
+    private function hasAnyPermission($user, array $required): bool
     {
         if (in_array($user->username, config('file_access.superusers'), true)) {
             return true;
         }
 
         return $user->hak_akses()
-            ->whereHas('hak_akses', function ($query) use ($permission) {
-                $query->where('hak_akses', $permission);
+            ->whereHas('hak_akses', function ($query) use ($required) {
+                $query->whereIn('hak_akses', $required);
             })
             ->exists();
     }

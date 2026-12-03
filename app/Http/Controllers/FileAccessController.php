@@ -3,45 +3,69 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\FileHelper;
-use App\Models\HistoricalMemorandum;
-use App\Models\LampiranMemo;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class FileAccessController extends Controller
 {
-    public function memorandum(string $filename)
+    /**
+     * Sajikan file dari folder upload yang terdaftar di config/file_access.php.
+     *
+     * Nama file harus aman (tanpa traversal) dan, jika aturan punya tabel,
+     * harus benar-benar terdaftar pada kolom yang ditentukan. Pemeriksaan
+     * permission dilakukan lebih dulu oleh middleware file.access.
+     */
+    public function serve(Request $request)
     {
+        $folder = (string) $request->route('folder');
+        $rule = config('file_access.folders', [])[$folder] ?? null;
+
+        if (!is_array($rule)) {
+            abort(404);
+        }
+
+        $filename = (string) $request->route('filename');
+
         if (!FileHelper::isSafeFileName($filename)) {
             abort(404);
         }
 
-        if (!HistoricalMemorandum::where('memorandum_file', $filename)->exists()) {
+        $table = $rule['table'] ?? null;
+
+        if ($table !== null && !$this->isRegistered($table, $rule['columns'] ?? [], $filename)) {
             abort(404);
         }
 
-        return $this->stream(public_path('historical_memorandum/'.$filename));
+        return $this->stream(public_path($folder.'/'.$filename));
     }
 
-    public function lampiran(string $filename)
+    /**
+     * Sajikan file ZIP di root public/ yang namanya terdaftar di config.
+     */
+    public function serveZip(Request $request)
     {
-        if (!FileHelper::isSafeFileName($filename)) {
+        $file = (string) $request->route('file');
+
+        if (!is_array(config('file_access.files', [])[$file] ?? null)) {
             abort(404);
         }
 
-        if (!LampiranMemo::where('lampiran_memo', $filename)->exists()) {
-            abort(404);
+        return $this->stream(public_path($file));
+    }
+
+    private function isRegistered(string $table, array $columns, string $filename): bool
+    {
+        if ($columns === []) {
+            return false;
         }
 
-        return $this->stream(public_path('historical_memorandum/lampiran/'.$filename));
-    }
-
-    public function memorandumZip()
-    {
-        return $this->stream(public_path('file_historical_memorandum.zip'));
-    }
-
-    public function lampiranZip()
-    {
-        return $this->stream(public_path('file_lampiran_memo.zip'));
+        return DB::table($table)
+            ->where(function ($query) use ($columns, $filename) {
+                foreach ($columns as $column) {
+                    $query->orWhere($column, $filename);
+                }
+            })
+            ->exists();
     }
 
     private function stream(string $path)

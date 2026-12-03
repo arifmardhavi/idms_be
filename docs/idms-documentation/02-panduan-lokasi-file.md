@@ -57,6 +57,13 @@ idms_be/
 └── vendor/                       # Dependencies
 ```
 
+> Folder upload sensitif di `public/` (regulasi, engineering, contract_new,
+> laporan inspection, readiness, memorandum, dan ZIP root terkait) tidak
+> disajikan langsung oleh web server. Daftar folder, tabel/kolom, dan
+> permission-nya ada di `config/file_access.php`; detail mekanisme dan
+> deployment ada di `12-memorandum-dokumen.md` bagian "Akses Link File
+> Langsung". `public/user_guides/` tetap publik.
+
 ---
 
 ## 2. Controllers

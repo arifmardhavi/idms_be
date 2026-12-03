@@ -19,7 +19,8 @@
     # dan path terenkripsi tetap terdeteksi. Flag NC menutup celah pada
     # filesystem case-insensitive.
     RewriteCond %{REQUEST_FILENAME} -f
-    RewriteCond %{REQUEST_FILENAME} /(historical_memorandum/|file_historical_memorandum\.zip$|file_lampiran_memo\.zip$) [NC]
+    RewriteCond %{REQUEST_FILENAME} /(?:coi|plo|izin_disnaker|izin_operasi|izin_usaha|sertifikat_kalibrasi|skhp|nib|p_id|pir|project_specs|eca_fsca|ems|gms|iso_metric|engineering_data|laporan_inspection|readiness_ta|readiness_oh|readiness_rtnrt|contract_new|historical_memorandum)/ [NC,OR]
+    RewriteCond %{REQUEST_FILENAME} /(?:coi_certificates|eca_fsca_files|ems_files|file_historical_memorandum|file_lampiran_memo|file_sertifikat_kalibrasi|file_skhp|gms_files|iso_metric_files|izin_disnaker_certificates|izin_operasi_certificates|plo_certificates)\.zip$ [NC]
     RewriteRule ^ index.php [L]
 
     # Send Requests To Front Controller...

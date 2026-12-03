@@ -63,28 +63,59 @@ public/historical_memorandum/
 
 ### Akses Link File Langsung (Wajib Login)
 
-URL file seperti `/historical_memorandum/{nama_file}` dan
-`/historical_memorandum/lampiran/{nama_file}` **tidak lagi disajikan langsung oleh web server**.
-Aturan di `public/.htaccess` (Apache) dan `server.php` (`php artisan serve`)
-memaksa keduanya masuk ke Laravel, lalu middleware `file.access` melakukan:
+Seluruh folder upload sensitif di `public/` **tidak disajikan langsung oleh web
+server**. Aturan di `public/.htaccess` (Apache) dan `server.php`
+(`php artisan serve`) memaksa request file masuk ke Laravel, lalu middleware
+`file.access` memeriksa akses sebelum file di-stream oleh
+`FileAccessController`.
+
+Daftar folder, tabel/kolom pendaftaran file, dan permission-nya dipusatkan di
+`config/file_access.php` (`folders` dan `files`). Historical memorandum adalah
+salah satu entri di sana:
+`/historical_memorandum/{nama_file}` memakai `get_historical_memorandum` dan
+`/historical_memorandum/lampiran/{nama_file}` memakai
+`get_historical_memorandum_lampiran`.
+
+Cakupan proteksi saat ini:
+
+- Regulasi: `coi/`, `plo/`, `izin_disnaker/`, `izin_operasi/`, `izin_usaha/`,
+  `sertifikat_kalibrasi/`, `skhp/`, `nib/`.
+- Rekayasa & mutu: `engineering_data/`, `eca_fsca/`, `ems/`, `gms/`,
+  `iso_metric/`, `p_id/`, `pir/`, `project_specs/`.
+- Kontrak: `contract_new/` (termasuk amandemen, lumpsum, meeting notes, SPK).
+- Inspeksi: `laporan_inspection/`.
+- Readiness: `readiness_ta/`, `readiness_oh/`, `readiness_rtnrt/`.
+- Memorandum & lampiran: `historical_memorandum/`.
+- ZIP root: `coi_certificates.zip`, `plo_certificates.zip`,
+  `eca_fsca_files.zip`, `ems_files.zip`, `gms_files.zip`,
+  `iso_metric_files.zip`, `izin_disnaker_certificates.zip`,
+  `izin_operasi_certificates.zip`, `file_sertifikat_kalibrasi.zip`,
+  `file_skhp.zip`, `file_historical_memorandum.zip`, `file_lampiran_memo.zip`.
+
+Middleware melakukan:
 
 1. Validasi JWT dari header `Authorization` **atau** cookie `idms_file_token`
    (cookie dikirim dari `POST /api/login`, dihapus saat logout, diperbarui saat
-   `POST /api/refresh`).
+   `POST /api/refresh`). Header dan cookie dicoba terpisah agar token header
+   yang kedaluwarsa tidak menghalangi cookie yang masih valid.
 2. Cek status user aktif.
-3. Cek hak akses: `get_historical_memorandum` untuk file utama,
-   `get_historical_memorandum_lampiran` untuk lampiran. Superuser tetap diizinkan.
-4. Cek bahwa nama file terdaftar di tabel `historical_memorandum` / `lampiran_memos`.
+3. Cek hak akses: user cukup memiliki **salah satu** permission yang dipetakan
+   untuk folder tersebut (beberapa folder memakai OR, misalnya breakdown report
+   `stationary` atau `non_stationary`). Superuser tetap diizinkan.
+4. Cek bahwa nama file terdaftar di tabel/kolom yang dipetakan. Folder legacy
+   tanpa kolom pendaftaran hanya dilindungi permission.
 
 Semua kegagalan diberikan **404** (bukan 401/403) agar keberadaan file tidak
 dapat diketahui pihak yang tidak berhak. Nama file yang mengandung path traversal
-juga ditolak.
+juga ditolak. Response file memakai `Cache-Control: private, no-store`.
 
 FE di port 80 dan BE di port 8888 pada host yang sama masih **same-site**
 (SameSite memperhatikan scheme + domain, bukan port), sehingga cookie `lax`
 tetap dikirim baik saat buka tab baru maupun di `<iframe>`. Request login dari
 FE lintas port wajib memakai `credentials: 'include'` agar browser menyimpan
-cookie (CORS sudah `supports_credentials: true`).
+cookie (CORS sudah `supports_credentials: true`). Alamat BE di FE juga harus
+memakai host yang sama dengan halaman FE (jangan `localhost` saat FE dibuka
+lewat IP).
 
 Apabila FE berada di domain lain (bukan sekadar port lain), cookie `lax` tidak
 akan dikirim di iframe. Saat itu gunakan HTTPS + `FILE_ACCESS_COOKIE_SAMESITE=None`
@@ -92,16 +123,21 @@ dan `FILE_ACCESS_COOKIE_SECURE=true`, atau signed URL dari endpoint download.
 
 Aturan Apache mencocokkan `REQUEST_FILENAME` (sudah di-decode) dengan flag `NC`,
 sehingga varian huruf besar dan path terenkripsi tidak bisa menghindari middleware.
-`server.php` di root melakukan hal yang sama untuk server bawaan PHP: setelah
-menambahkan/mengubahnya, **restart `php artisan serve`** karena router dimuat
-saat server mulai.
+`server.php` di root melakukan hal yang sama untuk server bawaan PHP. Router itu
+menormalkan path lebih dulu (garis miring ganda, `./`, `..`, dan backslash),
+lalu memakai path kanonik saat meneruskan request ke Laravel — tanpa ini varian
+seperti `/x/../p_id/file.pdf` bisa lolos dan disajikan langsung oleh server PHP.
+Setelah menambahkan/mengubah `server.php`, **restart `php artisan serve`** karena
+router dimuat saat server mulai.
 
 Pastikan vhost Apache production mengizinkan `.htaccess` (`AllowOverride All`).
 Jika tidak, aturan rewrite harus dipindahkan ke konfigurasi vhost — tanpa itu
 Apache tetap menyajikan file langsung dan pengecekan login tidak jalan.
 
-> Catatan: folder upload lain di `public/` (contract, plo, coi, readiness_*, dll)
-> masih memakai pola lama dan belum terlindungi oleh aturan ini.
+> Dikecualikan sesuai keputusan: `user_guides/` tetap publik, sedangkan folder
+> legacy `contract/` dan `moc/` tidak dipakai dan tidak dipetakan. Menambah
+> folder baru yang sensitif berarti menambah entri di `config/file_access.php`
+> **dan** prefix folder di `public/.htaccess` + `server.php`.
 
 ### Validasi Upload
 

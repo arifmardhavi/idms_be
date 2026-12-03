@@ -18,16 +18,22 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/file_historical_memorandum.zip', [FileAccessController::class, 'memorandumZip'])
-    ->middleware('file.access:get_historical_memorandum');
+/*
+ * Folder upload sensitif dipaksa melewati Laravel oleh public/.htaccess dan
+ * server.php, lalu dilayani oleh satu controller generik ini. Daftar folder,
+ * kolom DB, dan permission-nya ada di config/file_access.php.
+ */
+foreach (config('file_access.folders', []) as $folder => $rule) {
+    Route::get('/'.$folder.'/{filename}', [FileAccessController::class, 'serve'])
+        ->where('filename', '[^/]+')
+        ->defaults('folder', $folder)
+        ->name('file.folder.'.str_replace(['/', '.'], '_', $folder))
+        ->middleware('file.access:'.implode('|', $rule['permissions']));
+}
 
-Route::get('/file_lampiran_memo.zip', [FileAccessController::class, 'lampiranZip'])
-    ->middleware('file.access:get_historical_memorandum_lampiran');
-
-Route::get('/historical_memorandum/lampiran/{filename}', [FileAccessController::class, 'lampiran'])
-    ->where('filename', '[^/]+')
-    ->middleware('file.access:get_historical_memorandum_lampiran');
-
-Route::get('/historical_memorandum/{filename}', [FileAccessController::class, 'memorandum'])
-    ->where('filename', '[^/]+')
-    ->middleware('file.access:get_historical_memorandum');
+foreach (config('file_access.files', []) as $file => $rule) {
+    Route::get('/'.$file, [FileAccessController::class, 'serveZip'])
+        ->defaults('file', $file)
+        ->name('file.zip.'.str_replace(['.', '-'], '_', $file))
+        ->middleware('file.access:'.implode('|', $rule['permissions']));
+}
