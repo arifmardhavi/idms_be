@@ -1,0 +1,1969 @@
+{
+  "info": {
+    "name": "RKAP (TA/OH/RT/NR) (IDMS)",
+    "description": "Collection API untuk modul RKAP (Rencana Kerja Anggaran Perusahaan) ? varian TA, OH, RT, NR + Dashboard.\n\n**Base URL**\nDefault `{{baseUrl}}` = `http://127.0.0.1:8000` (`php artisan serve`). Kalau memakai Laragon, ganti ke `http://localhost/idms_be/public`.\n\n**Endpoint per varian (TA/OH/RT/NR, contoh TA)**\n- `GET    /api/rkap_ta` ? list + search + sort + paginate + filter tahun\n- `POST   /api/rkap_ta` ? create\n- `GET    /api/rkap_ta/{id}` ? detail\n- `PUT    /api/rkap_ta/{id}` ? update\n- `DELETE /api/rkap_ta/{id}` ? delete\n- `PUT    /api/rkap_ta/update_actual/{id}` ? update actual per periode\n\n**Dashboard**\n- `GET /api/dashboard_rkap` ? agregasi 4 varian (opsional `?tahun=` dan `?usd=`)\n\n**Catatan penting (fitur tahun)**\n- Semua endpoint butuh token (`auth:api`). Kirim header `Accept: application/json`.\n- Field `tahun` (4 digit, wajib saat create/update) ada di master RKAP. Data lama di-backfill dari `YEAR(created_at)`.\n- `GET` list: parameter `?tahun=YYYY` opsional. Tanpa parameter -> pakai tahun terbaru (`MAX(tahun)`) untuk varian tsb (fallback tahun sekarang jika belum ada data).\n- Response GET list: format **seperti biasa** (tidak dibungkus key tahun). `data` = array resource, `total` = { total_all_periode, total_per_periode }. Yang berubah hanya ada filter `?tahun=` dan `meta` bertambah `tahun`, `tahun_terbaru`, `available_years`.\n- `?tahun=` yang tidak punya data -> 200 dengan list kosong dan total nol (bukan 404). `?tahun=` format invalid -> 422.\n- Dashboard: `?tahun=` default tahun terbaru gabungan 4 varian; `?usd=` konversi IDR->USD. Response `data` = struktur dashboard normal (rkap_ta/oh/rt/nr, total_per_periode, kumulatif, all_rkap) untuk tahun terpilih; `meta` bertambah info tahun.\n- `POST/PUT` butuh `tahun` (required, integer, 4 digit). `show` dan `updateActual` tidak berubah selain resource memuat `tahun`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tahun",
+      "value": "2026",
+      "type": "string"
+    },
+    {
+      "key": "tahun_alt",
+      "value": "2025",
+      "type": "string"
+    },
+    {
+      "key": "ta_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oh_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "rt_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "nr_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Autentikasi",
+      "item": [
+        {
+          "name": "Login (ambil token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('sukses + token ada', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data.token).to.be.a('string').and.not.empty; });",
+                  "if (json && json.data && json.data.token) { pm.collectionVariables.set('token', json.data.token); pm.environment.set('token', json.data.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin1\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Simpan JWT ke variabel collection `token`. Request berikutnya otomatis memakainya."
+          }
+        },
+        {
+          "name": "Tanpa token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Unauthenticated', () => pm.expect(pm.response.json().message).to.eql('Unauthenticated.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta?per_page=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. RKAP TA",
+      "item": [
+        {
+          "name": "List TA (default tahun terbaru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('shape data', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "pm.test('meta tahun lengkap', () => { pm.expect(json.meta).to.have.property('tahun'); pm.expect(json.meta).to.have.property('tahun_terbaru'); pm.expect(json.meta.available_years).to.be.an('array'); });",
+                  "pm.test('total agregat', () => { pm.expect(json.total).to.have.property('total_all_periode'); pm.expect(json.total).to.have.property('total_per_periode'); });",
+                  "if (json.data && json.data.length) { pm.collectionVariables.set('ta_id', json.data[0].id); console.log('ta_id=', json.data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta?per_page=10&sort_by=id&sort_order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "id"
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc"
+                }
+              ]
+            },
+            "description": "Tanpa ?tahun= -> default tahun terbaru. Response data = array biasa (bukan dibungkus key tahun). sort_by whitelist: id, judul, tahun, created_at."
+          }
+        },
+        {
+          "name": "List TA filter ?tahun={{tahun_alt}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const y = pm.collectionVariables.get('tahun_alt');",
+                  "pm.test('meta.tahun sesuai filter', () => pm.expect(String(json.meta.tahun)).to.eql(String(y)));",
+                  "pm.test('data array sesuai filter', () => { pm.expect(json.data).to.be.an('array'); json.data.forEach(r => pm.expect(String(r.tahun)).to.eql(String(y))); });",
+                  "pm.test('total ada', () => pm.expect(json.total).to.have.property('total_all_periode'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta?tahun={{tahun_alt}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun_alt}}"
+                }
+              ]
+            },
+            "description": "Filter tahun, format response tetap biasa (data array)."
+          }
+        },
+        {
+          "name": "List TA tahun invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('message tahun invalid', () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta?tahun=20ab",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "20ab"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create TA (simpan ta_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('resource berisi tahun', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.have.property('tahun'); pm.expect(json.data).to.have.property('data_periode'); pm.expect(json.data.data_periode).to.have.length(12); });",
+                  "pm.collectionVariables.set('ta_id', json.data.id); console.log('ta_id=', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP TA {{tahun}} (POSTMAN)\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 1000000, \"actual\": 800000},\n    {\"periode\": 2, \"plan\": 1000000, \"actual\": 900000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ]
+            },
+            "description": "Field wajib: tahun, judul, data_periode[].periode. plan/actual nullable integer (default 0)."
+          }
+        },
+        {
+          "name": "Create TA tanpa tahun -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error ada', () => pm.expect(pm.response.json().errors || pm.response.json().message).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"judul\": \"RKAP TA tanpa tahun\",\n  \"data_periode\": [{\"periode\": 1, \"plan\": 1, \"actual\": 0}]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show TA by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('detail + tahun', () => { pm.expect(json.data.id).to.eql(Number(pm.collectionVariables.get('ta_id'))); pm.expect(json.data).to.have.property('tahun'); pm.expect(json).to.have.property('total'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta/{{ta_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta",
+                "{{ta_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update TA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('judul & tahun terupdate', () => { pm.expect(json.data.judul).to.include('UPDATED'); pm.expect(String(json.data.tahun)).to.eql(pm.collectionVariables.get('tahun')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP TA {{tahun}} (POSTMAN) UPDATED\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 2000000, \"actual\": 1500000},\n    {\"periode\": 2, \"plan\": 2000000, \"actual\": 1000000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta/{{ta_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta",
+                "{{ta_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Actual TA (periode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('actual terupdate', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data.periode).to.eql(3); pm.expect(json.data.actual).to.eql(777000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"periode\": 3,\n  \"actual\": 777000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta/update_actual/{{ta_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta",
+                "update_actual",
+                "{{ta_id}}"
+              ]
+            },
+            "description": "Update nilai actual 1 periode tanpa mengubah data lain. Jika periode belum ada, akan dibuat (plan=0)."
+          }
+        },
+        {
+          "name": "Delete TA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_ta/{{ta_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_ta",
+                "{{ta_id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. RKAP OH",
+      "item": [
+        {
+          "name": "List OH (default tahun terbaru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('shape data', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "pm.test('meta tahun lengkap', () => { pm.expect(json.meta).to.have.property('tahun'); pm.expect(json.meta).to.have.property('tahun_terbaru'); pm.expect(json.meta.available_years).to.be.an('array'); });",
+                  "pm.test('total agregat', () => { pm.expect(json.total).to.have.property('total_all_periode'); pm.expect(json.total).to.have.property('total_per_periode'); });",
+                  "if (json.data && json.data.length) { pm.collectionVariables.set('oh_id', json.data[0].id); console.log('oh_id=', json.data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh?per_page=10&sort_by=id&sort_order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "id"
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc"
+                }
+              ]
+            },
+            "description": "Tanpa ?tahun= -> default tahun terbaru. Response data = array biasa (bukan dibungkus key tahun). sort_by whitelist: id, judul, tahun, created_at."
+          }
+        },
+        {
+          "name": "List OH filter ?tahun={{tahun_alt}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const y = pm.collectionVariables.get('tahun_alt');",
+                  "pm.test('meta.tahun sesuai filter', () => pm.expect(String(json.meta.tahun)).to.eql(String(y)));",
+                  "pm.test('data array sesuai filter', () => { pm.expect(json.data).to.be.an('array'); json.data.forEach(r => pm.expect(String(r.tahun)).to.eql(String(y))); });",
+                  "pm.test('total ada', () => pm.expect(json.total).to.have.property('total_all_periode'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh?tahun={{tahun_alt}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun_alt}}"
+                }
+              ]
+            },
+            "description": "Filter tahun, format response tetap biasa (data array)."
+          }
+        },
+        {
+          "name": "List OH tahun invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('message tahun invalid', () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh?tahun=20ab",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "20ab"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create OH (simpan oh_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('resource berisi tahun', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.have.property('tahun'); pm.expect(json.data).to.have.property('data_periode'); pm.expect(json.data.data_periode).to.have.length(12); });",
+                  "pm.collectionVariables.set('oh_id', json.data.id); console.log('oh_id=', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP OH {{tahun}} (POSTMAN)\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 1000000, \"actual\": 800000},\n    {\"periode\": 2, \"plan\": 1000000, \"actual\": 900000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh"
+              ]
+            },
+            "description": "Field wajib: tahun, judul, data_periode[].periode. plan/actual nullable integer (default 0)."
+          }
+        },
+        {
+          "name": "Create OH tanpa tahun -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error ada', () => pm.expect(pm.response.json().errors || pm.response.json().message).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"judul\": \"RKAP OH tanpa tahun\",\n  \"data_periode\": [{\"periode\": 1, \"plan\": 1, \"actual\": 0}]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show OH by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('detail + tahun', () => { pm.expect(json.data.id).to.eql(Number(pm.collectionVariables.get('oh_id'))); pm.expect(json.data).to.have.property('tahun'); pm.expect(json).to.have.property('total'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh/{{oh_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh",
+                "{{oh_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update OH",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('judul & tahun terupdate', () => { pm.expect(json.data.judul).to.include('UPDATED'); pm.expect(String(json.data.tahun)).to.eql(pm.collectionVariables.get('tahun')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP OH {{tahun}} (POSTMAN) UPDATED\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 2000000, \"actual\": 1500000},\n    {\"periode\": 2, \"plan\": 2000000, \"actual\": 1000000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh/{{oh_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh",
+                "{{oh_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Actual OH (periode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('actual terupdate', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data.periode).to.eql(3); pm.expect(json.data.actual).to.eql(777000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"periode\": 3,\n  \"actual\": 777000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh/update_actual/{{oh_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh",
+                "update_actual",
+                "{{oh_id}}"
+              ]
+            },
+            "description": "Update nilai actual 1 periode tanpa mengubah data lain. Jika periode belum ada, akan dibuat (plan=0)."
+          }
+        },
+        {
+          "name": "Delete OH",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_oh/{{oh_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_oh",
+                "{{oh_id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. RKAP RT",
+      "item": [
+        {
+          "name": "List RT (default tahun terbaru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('shape data', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "pm.test('meta tahun lengkap', () => { pm.expect(json.meta).to.have.property('tahun'); pm.expect(json.meta).to.have.property('tahun_terbaru'); pm.expect(json.meta.available_years).to.be.an('array'); });",
+                  "pm.test('total agregat', () => { pm.expect(json.total).to.have.property('total_all_periode'); pm.expect(json.total).to.have.property('total_per_periode'); });",
+                  "if (json.data && json.data.length) { pm.collectionVariables.set('rt_id', json.data[0].id); console.log('rt_id=', json.data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt?per_page=10&sort_by=id&sort_order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "id"
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc"
+                }
+              ]
+            },
+            "description": "Tanpa ?tahun= -> default tahun terbaru. Response data = array biasa (bukan dibungkus key tahun). sort_by whitelist: id, judul, tahun, created_at."
+          }
+        },
+        {
+          "name": "List RT filter ?tahun={{tahun_alt}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const y = pm.collectionVariables.get('tahun_alt');",
+                  "pm.test('meta.tahun sesuai filter', () => pm.expect(String(json.meta.tahun)).to.eql(String(y)));",
+                  "pm.test('data array sesuai filter', () => { pm.expect(json.data).to.be.an('array'); json.data.forEach(r => pm.expect(String(r.tahun)).to.eql(String(y))); });",
+                  "pm.test('total ada', () => pm.expect(json.total).to.have.property('total_all_periode'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt?tahun={{tahun_alt}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun_alt}}"
+                }
+              ]
+            },
+            "description": "Filter tahun, format response tetap biasa (data array)."
+          }
+        },
+        {
+          "name": "List RT tahun invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('message tahun invalid', () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt?tahun=20ab",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "20ab"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create RT (simpan rt_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('resource berisi tahun', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.have.property('tahun'); pm.expect(json.data).to.have.property('data_periode'); pm.expect(json.data.data_periode).to.have.length(12); });",
+                  "pm.collectionVariables.set('rt_id', json.data.id); console.log('rt_id=', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP RT {{tahun}} (POSTMAN)\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 1000000, \"actual\": 800000},\n    {\"periode\": 2, \"plan\": 1000000, \"actual\": 900000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt"
+              ]
+            },
+            "description": "Field wajib: tahun, judul, data_periode[].periode. plan/actual nullable integer (default 0)."
+          }
+        },
+        {
+          "name": "Create RT tanpa tahun -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error ada', () => pm.expect(pm.response.json().errors || pm.response.json().message).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"judul\": \"RKAP RT tanpa tahun\",\n  \"data_periode\": [{\"periode\": 1, \"plan\": 1, \"actual\": 0}]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show RT by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('detail + tahun', () => { pm.expect(json.data.id).to.eql(Number(pm.collectionVariables.get('rt_id'))); pm.expect(json.data).to.have.property('tahun'); pm.expect(json).to.have.property('total'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt/{{rt_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt",
+                "{{rt_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update RT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('judul & tahun terupdate', () => { pm.expect(json.data.judul).to.include('UPDATED'); pm.expect(String(json.data.tahun)).to.eql(pm.collectionVariables.get('tahun')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP RT {{tahun}} (POSTMAN) UPDATED\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 2000000, \"actual\": 1500000},\n    {\"periode\": 2, \"plan\": 2000000, \"actual\": 1000000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt/{{rt_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt",
+                "{{rt_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Actual RT (periode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('actual terupdate', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data.periode).to.eql(3); pm.expect(json.data.actual).to.eql(777000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"periode\": 3,\n  \"actual\": 777000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt/update_actual/{{rt_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt",
+                "update_actual",
+                "{{rt_id}}"
+              ]
+            },
+            "description": "Update nilai actual 1 periode tanpa mengubah data lain. Jika periode belum ada, akan dibuat (plan=0)."
+          }
+        },
+        {
+          "name": "Delete RT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_rt/{{rt_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_rt",
+                "{{rt_id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. RKAP NR",
+      "item": [
+        {
+          "name": "List NR (default tahun terbaru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('shape data', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "pm.test('meta tahun lengkap', () => { pm.expect(json.meta).to.have.property('tahun'); pm.expect(json.meta).to.have.property('tahun_terbaru'); pm.expect(json.meta.available_years).to.be.an('array'); });",
+                  "pm.test('total agregat', () => { pm.expect(json.total).to.have.property('total_all_periode'); pm.expect(json.total).to.have.property('total_per_periode'); });",
+                  "if (json.data && json.data.length) { pm.collectionVariables.set('nr_id', json.data[0].id); console.log('nr_id=', json.data[0].id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr?per_page=10&sort_by=id&sort_order=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "id"
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc"
+                }
+              ]
+            },
+            "description": "Tanpa ?tahun= -> default tahun terbaru. Response data = array biasa (bukan dibungkus key tahun). sort_by whitelist: id, judul, tahun, created_at."
+          }
+        },
+        {
+          "name": "List NR filter ?tahun={{tahun_alt}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const y = pm.collectionVariables.get('tahun_alt');",
+                  "pm.test('meta.tahun sesuai filter', () => pm.expect(String(json.meta.tahun)).to.eql(String(y)));",
+                  "pm.test('data array sesuai filter', () => { pm.expect(json.data).to.be.an('array'); json.data.forEach(r => pm.expect(String(r.tahun)).to.eql(String(y))); });",
+                  "pm.test('total ada', () => pm.expect(json.total).to.have.property('total_all_periode'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr?tahun={{tahun_alt}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun_alt}}"
+                }
+              ]
+            },
+            "description": "Filter tahun, format response tetap biasa (data array)."
+          }
+        },
+        {
+          "name": "List NR tahun invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('message tahun invalid', () => pm.expect(pm.response.json().success).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr?tahun=20ab",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "20ab"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create NR (simpan nr_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "pm.test('resource berisi tahun', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.have.property('tahun'); pm.expect(json.data).to.have.property('data_periode'); pm.expect(json.data.data_periode).to.have.length(12); });",
+                  "pm.collectionVariables.set('nr_id', json.data.id); console.log('nr_id=', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP NR {{tahun}} (POSTMAN)\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 1000000, \"actual\": 800000},\n    {\"periode\": 2, \"plan\": 1000000, \"actual\": 900000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr"
+              ]
+            },
+            "description": "Field wajib: tahun, judul, data_periode[].periode. plan/actual nullable integer (default 0)."
+          }
+        },
+        {
+          "name": "Create NR tanpa tahun -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error ada', () => pm.expect(pm.response.json().errors || pm.response.json().message).to.exist);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"judul\": \"RKAP NR tanpa tahun\",\n  \"data_periode\": [{\"periode\": 1, \"plan\": 1, \"actual\": 0}]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show NR by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('detail + tahun', () => { pm.expect(json.data.id).to.eql(Number(pm.collectionVariables.get('nr_id'))); pm.expect(json.data).to.have.property('tahun'); pm.expect(json).to.have.property('total'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr/{{nr_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr",
+                "{{nr_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update NR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('judul & tahun terupdate', () => { pm.expect(json.data.judul).to.include('UPDATED'); pm.expect(String(json.data.tahun)).to.eql(pm.collectionVariables.get('tahun')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tahun\": {{tahun}},\n  \"judul\": \"RKAP NR {{tahun}} (POSTMAN) UPDATED\",\n  \"data_periode\": [\n    {\"periode\": 1, \"plan\": 2000000, \"actual\": 1500000},\n    {\"periode\": 2, \"plan\": 2000000, \"actual\": 1000000},\n    {\"periode\": 3, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 4, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 5, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 6, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 7, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 8, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 9, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 10, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 11, \"plan\": 0, \"actual\": 0},\n    {\"periode\": 12, \"plan\": 0, \"actual\": 0}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr/{{nr_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr",
+                "{{nr_id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Actual NR (periode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('actual terupdate', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data.periode).to.eql(3); pm.expect(json.data.actual).to.eql(777000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"periode\": 3,\n  \"actual\": 777000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr/update_actual/{{nr_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr",
+                "update_actual",
+                "{{nr_id}}"
+              ]
+            },
+            "description": "Update nilai actual 1 periode tanpa mengubah data lain. Jika periode belum ada, akan dibuat (plan=0)."
+          }
+        },
+        {
+          "name": "Delete NR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success true', () => pm.expect(pm.response.json().success).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rkap_nr/{{nr_id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rkap_nr",
+                "{{nr_id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Dashboard RKAP",
+      "item": [
+        {
+          "name": "Dashboard (default tahun terbaru)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('shape data', () => { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('object'); pm.expect(json.data).to.have.property('rkap_ta'); });",
+                  "pm.test('struktur dashboard lengkap', () => { const d = json.data; pm.expect(d).to.have.all.keys('rkap_ta','rkap_oh','rkap_rt','rkap_nr','total_per_periode','rkap_ta_kumulatif','rkap_oh_kumulatif','rkap_rt_kumulatif','rkap_nr_kumulatif','total_per_periode_kumulatif','all_rkap'); });",
+                  "pm.test('meta tahun', () => { pm.expect(json.meta).to.have.property('tahun'); pm.expect(json.meta).to.have.property('tahun_terbaru'); pm.expect(json.meta.available_years).to.be.an('array'); pm.expect(json.meta.currency).to.eql('IDR'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard_rkap",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard_rkap"
+              ]
+            },
+            "description": "Tanpa ?tahun= -> tahun terbaru gabungan 4 varian. Data langsung struktur dashboard biasa (tidak dibungkus key tahun)."
+          }
+        },
+        {
+          "name": "Dashboard filter ?tahun={{tahun}}",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const y = pm.collectionVariables.get('tahun');",
+                  "pm.test('tahun sesuai', () => { pm.expect(String(json.meta.tahun)).to.eql(String(y)); pm.expect(json.data).to.be.an('object'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard_rkap?tahun={{tahun}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard_rkap"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun}}"
+                }
+              ]
+            },
+            "description": "Filter tahun, response data tetap format biasa."
+          }
+        },
+        {
+          "name": "Dashboard filter tahun + usd",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('currency USD', () => { pm.expect(json.meta.currency).to.eql('USD'); pm.expect(json.meta.rate).to.eql(16000); });",
+                  "pm.test('data ada', () => pm.expect(json.data).to.be.an('object'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard_rkap?tahun={{tahun}}&usd=16000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard_rkap"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "{{tahun}}"
+                },
+                {
+                  "key": "usd",
+                  "value": "16000"
+                }
+              ]
+            },
+            "description": "Konversi plan/actual ke USD (dibagi rate)."
+          }
+        },
+        {
+          "name": "Dashboard tahun invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard_rkap?tahun=abcd",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard_rkap"
+              ],
+              "query": [
+                {
+                  "key": "tahun",
+                  "value": "abcd"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Dashboard usd invalid -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard_rkap?usd=-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard_rkap"
+              ],
+              "query": [
+                {
+                  "key": "usd",
+                  "value": "-1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Logout",
+      "item": [
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', '');",
+                  "pm.environment.set('token', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "logout"
+              ]
+            },
+            "description": "Menghapus token dari variabel collection dan environment."
+          }
+        }
+      ]
+    }
+  ]
+}

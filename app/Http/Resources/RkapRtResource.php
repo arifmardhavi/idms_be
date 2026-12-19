@@ -34,6 +34,7 @@ class RkapRtResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'tahun' => $this->tahun !== null ? (int) $this->tahun : null,
             'judul' => $this->judul,
             'data_periode' => $dataPeriode->values(),
             'total_value' => [

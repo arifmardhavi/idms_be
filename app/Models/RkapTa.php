@@ -8,8 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 class RkapTa extends BaseModel
 {
     use HasFactory;
+
     protected $fillable = [
         'judul',
+        'tahun',
+    ];
+
+    protected $casts = [
+        'tahun' => 'integer',
     ];
 
     protected $appends = ['total_actual'];

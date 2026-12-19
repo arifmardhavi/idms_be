@@ -1,41 +1,28 @@
-<?php
+﻿<?php
 
 namespace Database\Seeders;
 
-use App\Models\DetailRkapOh;
-use App\Models\RkapOh;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use App\Models\RkapOh;
+use App\Models\DetailRkapOh;
 
 class RkapOhSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         $rkapList = [
-            [
-                'judul' => 'RKAP OH 2025',
-            ],
-            [
-                'judul' => 'RKAP Maintenance',
-            ],
-            [
-                'judul' => 'RKAP Produksi',
-            ],
+            ['judul' => 'RKAP OH 2024', 'tahun' => 2024],
+            ['judul' => 'RKAP OH 2025', 'tahun' => 2025],
+            ['judul' => 'RKAP OH 2026', 'tahun' => 2026],
         ];
 
         foreach ($rkapList as $item) {
-
-            // 🔥 create master
             $rkap = RkapOh::create([
                 'judul' => $item['judul'],
+                'tahun' => $item['tahun'],
             ]);
 
-            // 🔥 create detail periode 1–12
             $details = collect(range(1, 12))->map(function ($periode) use ($rkap) {
-
                 $plan = rand(1000000, 5000000);
                 $actual = rand(500000, $plan);
 

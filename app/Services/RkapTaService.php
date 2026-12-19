@@ -8,25 +8,23 @@ use Illuminate\Support\Facades\DB;
 
 class RkapTaService
 {
-    public function getSummary(): array
+    public function getSummary(?int $tahun = null): array
     {
-        $grandTotal = DetailRkapTa::selectRaw('
-                SUM(plan) as total_plan,
-                SUM(actual) as total_actual
-            ')
+        $detailQuery = DetailRkapTa::query()->when($tahun !== null, function ($query) use ($tahun) {
+            $query->whereIn('rkap_ta_id', RkapTa::where('tahun', $tahun)->select('id'));
+        });
+
+        $grandTotal = (clone $detailQuery)
+            ->selectRaw('SUM(plan) as total_plan, SUM(actual) as total_actual')
             ->first();
 
-        $totalPerPeriod = DetailRkapTa::select(
-                'periode',
-                DB::raw('SUM(plan) as total_plan'),
-                DB::raw('SUM(actual) as total_actual')
-            )
+        $totalPerPeriod = (clone $detailQuery)
+            ->select('periode', DB::raw('SUM(plan) as total_plan'), DB::raw('SUM(actual) as total_actual'))
             ->groupBy('periode')
             ->get()
             ->keyBy('periode');
 
         $formatted = collect(range(1, 12))->map(function ($periode) use ($totalPerPeriod) {
-
             $row = $totalPerPeriod->get($periode);
 
             return [
@@ -41,7 +39,6 @@ class RkapTaService
                 'total_plan' => (int) ($grandTotal->total_plan ?? 0),
                 'total_actual' => (int) ($grandTotal->total_actual ?? 0),
             ],
-
             'total_per_periode' => $formatted,
         ];
     }
@@ -49,13 +46,11 @@ class RkapTaService
     public function store(array $data): RkapTa
     {
         return DB::transaction(function () use ($data) {
-
-            // 🔥 create master
             $rkap = RkapTa::create([
                 'judul' => $data['judul'],
+                'tahun' => $data['tahun'],
             ]);
 
-            // 🔥 prepare detail (bulk insert)
             $details = collect($data['data_periode'])->map(function ($item) use ($rkap) {
                 return [
                     'rkap_ta_id' => $rkap->id,
@@ -116,19 +111,15 @@ class RkapTaService
     public function update($rkap, array $data)
     {
         return DB::transaction(function () use ($rkap, $data) {
-
-            // 🔥 update master
             $rkap->update([
                 'judul' => $data['judul'],
+                'tahun' => $data['tahun'],
             ]);
 
-            // 🔥 delete detail lama
             DetailRkapTa::where('rkap_ta_id', $rkap->id)->delete();
 
-            // 🔥 mapping input
             $input = collect($data['data_periode'])->keyBy('periode');
 
-            // 🔥 insert ulang (1–12 biar konsisten)
             $details = collect(range(1, 12))->map(function ($periode) use ($input, $rkap) {
                 return [
                     'rkap_ta_id' => $rkap->id,
