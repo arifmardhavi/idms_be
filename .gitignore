@@ -17,4 +17,10 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
-/public
+
+# Ignore all public files (uploads/runtime), keep Laravel entry files
+/public/*
+!/public/.htaccess
+!/public/favicon.ico
+!/public/index.php
+!/public/robots.txt
