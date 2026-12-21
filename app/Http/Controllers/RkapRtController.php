@@ -27,7 +27,7 @@ class RkapRtController extends Controller
 
         $availableYears = RkapRt::query()->whereNotNull('tahun')->distinct()->orderByDesc('tahun')->pluck('tahun')->map(fn ($y) => (int) $y)->values();
         $latestYear = $availableYears->first();
-        $tahun = $tahunParam !== null ? (int) $tahunParam : ($latestYear ?? (int) now()->year);
+        $tahun = $tahunParam !== null ? (int) $tahunParam : (int) now()->year;
 
         $query = RkapRt::with('detailRkapRt')->where('tahun', $tahun);
         if ($search) { $query->where(function ($q) use ($search) { $q->where('judul', 'like', "%{$search}%"); }); }

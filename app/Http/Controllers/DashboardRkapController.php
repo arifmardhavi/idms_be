@@ -28,7 +28,7 @@ class DashboardRkapController extends Controller
 
         $availableYears = $service->getAvailableYears();
         $latestYear = $availableYears[0] ?? null;
-        $tahun = $tahunParam !== null ? (int) $tahunParam : ($latestYear ?? (int) now()->year);
+        $tahun = $tahunParam !== null ? (int) $tahunParam : (int) now()->year;
         return response()->json([
             'success' => true,
             'message' => 'Dashboard RKAP retrieved successfully.',

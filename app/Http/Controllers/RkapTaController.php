@@ -41,7 +41,7 @@ class RkapTaController extends Controller
             ->values();
 
         $latestYear = $availableYears->first();
-        $tahun = $tahunParam !== null ? (int) $tahunParam : ($latestYear ?? (int) now()->year);
+        $tahun = $tahunParam !== null ? (int) $tahunParam : (int) now()->year;
 
         $query = RkapTa::with('detailRkapTa')->where('tahun', $tahun);
         if ($search) {

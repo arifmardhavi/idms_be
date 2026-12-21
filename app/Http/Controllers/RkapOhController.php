@@ -27,7 +27,7 @@ class RkapOhController extends Controller
 
         $availableYears = RkapOh::query()->whereNotNull('tahun')->distinct()->orderByDesc('tahun')->pluck('tahun')->map(fn ($y) => (int) $y)->values();
         $latestYear = $availableYears->first();
-        $tahun = $tahunParam !== null ? (int) $tahunParam : ($latestYear ?? (int) now()->year);
+        $tahun = $tahunParam !== null ? (int) $tahunParam : (int) now()->year;
 
         $query = RkapOh::with('detailRkapOh')->where('tahun', $tahun);
         if ($search) {
