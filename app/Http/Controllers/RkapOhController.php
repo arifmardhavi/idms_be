@@ -41,7 +41,7 @@ class RkapOhController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'RKAP retrieved successfully.',
-            'data' => [$yearKey => RkapOhResource::collection(collect($paginator->items()))->resolve()],
+            'data' => RkapOhResource::collection(collect($paginator->items()))->resolve(),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -51,7 +51,7 @@ class RkapOhController extends Controller
                 'tahun_terbaru' => $latestYear,
                 'available_years' => $availableYears,
             ],
-            'total' => [$yearKey => $summary],
+            'total' => $summary,
         ]);
     }
 

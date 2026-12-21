@@ -39,7 +39,7 @@ class RkapNrController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'RKAP retrieved successfully.',
-            'data' => [$yearKey => RkapNrResource::collection(collect($paginator->items()))->resolve()],
+            'data' => RkapNrResource::collection(collect($paginator->items()))->resolve(),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -49,7 +49,7 @@ class RkapNrController extends Controller
                 'tahun_terbaru' => $latestYear,
                 'available_years' => $availableYears,
             ],
-            'total' => [$yearKey => $summary],
+            'total' => $summary,
         ]);
     }
 
